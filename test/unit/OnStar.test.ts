@@ -134,7 +134,18 @@ describe("OnStar", () => {
   });
 
   test("getSxmSubscriptionInfo", async () => {
-    await onStar.getSxmSubscriptionInfo();
+    when(requestService.getSxmSubscriptionInfo("TESTVIN")).thenResolve({
+      deprecated: true,
+      deprecationWarning: "No replacement endpoint is available.",
+      data: { vehicleDetails: { sxmSubscriptionInfo: null } },
+    });
+    await expect(
+      onStar.getSxmSubscriptionInfo("TESTVIN"),
+    ).resolves.toMatchObject({
+      deprecated: true,
+      data: { vehicleDetails: { sxmSubscriptionInfo: null } },
+    });
+    verify(requestService.getSxmSubscriptionInfo("TESTVIN")).once();
   });
 
   test("setCheckRequestStatus", () => {

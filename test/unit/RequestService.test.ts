@@ -135,338 +135,411 @@ describe("RequestService", () => {
   });
 
   test("getAccountVehicles", async () => {
-    // Override post for this test to simulate GraphQL v3 response
-    httpClient.post = jest.fn().mockResolvedValue({
-      data: {
-        errors: [],
-        data: {
-          vehicles: [
-            {
-              vin: "TESTVIN",
-              vehicleId: "123",
-              make: "Chevrolet",
-              model: "Blazer EV",
-              year: "2024",
-            },
-          ],
-        },
-        extensions: null,
-        dataPresent: true,
+    const vehicles = [
+      {
+        vin: "TESTVIN",
+        vehicleId: "123",
+        make: "Chevrolet",
+        model: "Blazer EV",
+        nickName: "Test EV",
+        year: "2024",
+        roleCode: "OWNER",
+        isShoppingEnabled: true,
+        isElectric: true,
+        propulsionType: "EV",
+        primaryVehArchCd: "GLOBAL_B",
+        bodyStyle: "UTILITY",
+        supercruiseSupported: false,
+        isLocationEntitled: true,
+        isSendToNavEntitled: true,
       },
-    });
+      { vin: "SHAREDVIN", vehicleId: "456", roleCode: "DRIVER" },
+    ];
+    httpClient.get = jest.fn().mockResolvedValue({ data: { vehicles } });
 
-    const data = await requestService
-      .setClient(httpClient)
-      .getAccountVehicles();
+    const data = await requestService.getAccountVehicles();
 
-    expect(data).toHaveProperty("data.vehicles");
-    expect(Array.isArray((data as any).data.vehicles)).toBe(true);
+    expect(data).toEqual({ data: { vehicles } });
+    expect(httpClient.get).toHaveBeenCalledWith(
+      `${onStarAppConfig.serviceUrl}/API-10278/mbff/garage-assets/v1/assets`,
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          Authorization: `Bearer ${authToken.access_token}`,
+          "content-type": "application/json",
+          channel: "MOBILE",
+          app: "myChevrolet",
+          "app-version": onStarAppConfig.appVersion,
+          appversion: onStarAppConfig.appVersionHeader,
+        }),
+      }),
+    );
+    expect(httpClient.get).toHaveBeenCalledTimes(1);
+    expect(httpClient.post).not.toHaveBeenCalled();
   });
 
-  test("getVehicleDetails success", async () => {
-    // Simulate GraphQL vehicleDetails response
-    httpClient.post = jest.fn().mockResolvedValue({
-      data: {
-        errors: [],
+  const detailsPayload = (vin = testConfig.vin.toUpperCase()) => ({
+    vin,
+    metadata: {
+      metadata: {
+        vin,
+        make: "Chevrolet",
+        manuf: "General Motors",
+        model: "Blazer EV",
+        year: 2024,
+        imageUrl: "https://example.com/vehicle.jpg",
+        rpoCodes: ["TEST"],
+        onstarCapable: true,
+        orderDate: "2024-01-01",
+        color: {
+          exteriorColor: "Blue",
+          exteriorBaseColor: "Blue",
+          exteriorColorCode: "TEST",
+          interiorColorCode: "TEST",
+          interiorTrimColor: "Black",
+        },
+        options: [],
+        propulsionAndFuelType: {
+          fuelCategory: "ELECTRIC",
+          propulsionType: "EV",
+          engineTypeCode: "0",
+          engineType: "Electric",
+        },
+        unit: { unitGen: 134, unitGenDescription: "Test unit" },
+        configuredCountry: "US",
+        bodyStyle: "UTILITY",
+        features: { remoteStart: { supported: true } },
+        extColor: "Blue",
+        primaryVehArchCd: "GLOBAL_B",
+        extManufColorCd: "TEST",
+        extManufColor: "Test blue",
+      },
+    },
+    commands: {
+      permissions: {
+        userPermissions: ["TEST"],
+        accountPermissions: [],
+        devicePermissions: [
+          {
+            id: "test-device",
+            permissions: ["TEST"],
+            disabledPermissions: [{ code: "DISABLED", reason: "Test reason" }],
+          },
+        ],
+      },
+      vehicleCommands: [
+        {
+          name: "diagnostics",
+          url: "/test-command",
+          serviceId: "TEST",
+          isEligible: true,
+          metaData: { supportedDiagnostics: ["ODOMETER"] },
+        },
+      ],
+    },
+    onstarInfo: {
+      onstarInfo: {
+        onStarStatus: "ACTIVE",
+        ownerAccount: "test-account",
+        isShared: false,
+        associatedDate: "2024-01-01",
+        accountType: "PN",
+        address: { country: "US" },
+      },
+    },
+  });
+
+  test.each([undefined, "othervin"])(
+    "getVehicleDetails normalizes all sections for VIN %s",
+    async (vin) => {
+      const qVin = (vin || testConfig.vin).toUpperCase();
+      const payload = detailsPayload(qVin);
+      httpClient.get = jest.fn().mockResolvedValue({ data: payload });
+
+      const details = await requestService.getVehicleDetails(vin);
+
+      expect(details.data.vehicleDetails).toEqual({
+        vin: qVin,
+        make: "Chevrolet",
+        manuf: "General Motors",
+        model: "Blazer EV",
+        year: 2024,
+        imageUrl: payload.metadata.metadata.imageUrl,
+        rpoCodes: ["TEST"],
+        onstarCapable: true,
+        orderDate: "2024-01-01",
+        color: payload.metadata.metadata.color,
+        options: [],
+        permissions: payload.commands.permissions,
+        vehicleCommands: payload.commands.vehicleCommands,
+        vehicleMetaData: {
+          propulsionAndFuelType:
+            payload.metadata.metadata.propulsionAndFuelType,
+          unit: payload.metadata.metadata.unit,
+          configuredCountry: "US",
+          bodyStyle: "UTILITY",
+          features: payload.metadata.metadata.features,
+          extColor: "Blue",
+          primaryVehArchCd: "GLOBAL_B",
+          extManufColorCd: "TEST",
+          extManufColor: "Test blue",
+        },
+        onstarInfo: payload.onstarInfo.onstarInfo,
+      });
+      expect(httpClient.get).toHaveBeenCalledWith(
+        `${onStarAppConfig.serviceUrl}/API-10276/mbff/vehicle-details/v1/${qVin}/details?include=metadata%2Ccommands%2ConstarInfo`,
+        expect.any(Object),
+      );
+      expect(httpClient.get).toHaveBeenCalledTimes(1);
+      expect(httpClient.post).not.toHaveBeenCalled();
+    },
+  );
+
+  test.each([undefined, "sharedvin"])(
+    "getOnstarPlan uses the requested VIN's owner account (%s)",
+    async (vin) => {
+      const qVin = (vin || testConfig.vin).toUpperCase();
+      const details = detailsPayload(qVin);
+      details.onstarInfo.onstarInfo.ownerAccount = "owner & account";
+      details.onstarInfo.onstarInfo.isShared = Boolean(vin);
+      const planInfo = [
+        {
+          productCode: "Connected Access",
+          offeringId: "TEST-OFFER",
+          planName: "Connected Access",
+          billingCadence: "PREPAID",
+          status: "Active",
+          startDate: "2024-01-01",
+          endDate: "2032-01-01",
+          orderDate: "2024-01-01",
+          pricePlan: "COMP",
+          isTrial: false,
+          type: "ONSTAR",
+          planType: "includedinvehicle",
+          isExpiring: false,
+          orderItemTags: ["Complimentary"],
+        },
+      ];
+      httpClient.get = jest
+        .fn()
+        .mockResolvedValueOnce({ data: details })
+        .mockResolvedValueOnce({ data: { planInfo } });
+
+      const result = await requestService.getOnstarPlan(vin);
+
+      expect(result).toEqual({
         data: {
           vehicleDetails: {
-            vin: testConfig.vin.toUpperCase(),
             make: "Chevrolet",
             model: "Blazer EV",
-            year: "2024",
+            year: 2024,
+            onstarInfo: details.onstarInfo.onstarInfo,
+            planInfo,
           },
         },
-        extensions: null,
-        dataPresent: true,
-      },
-    });
+      });
+      expect(httpClient.get).toHaveBeenNthCalledWith(
+        1,
+        `${onStarAppConfig.serviceUrl}/API-10276/mbff/vehicle-details/v1/${qVin}/details?include=metadata%2Ccommands%2ConstarInfo`,
+        expect.any(Object),
+      );
+      expect(httpClient.get).toHaveBeenNthCalledWith(
+        2,
+        `${onStarAppConfig.serviceUrl}/API-10276/mbff/vehicle-details/v1/${qVin}/plans?accountNumber=owner+%26+account`,
+        expect.any(Object),
+      );
+      expect(httpClient.get).toHaveBeenCalledTimes(2);
+      expect(httpClient.post).not.toHaveBeenCalled();
+    },
+  );
 
-    const details = await requestService
-      .setClient(httpClient)
-      .getVehicleDetails();
-
-    expect(details).toHaveProperty("data.vehicleDetails.vin");
-    expect((details as any).data.vehicleDetails.vin).toBe(
-      testConfig.vin.toUpperCase(),
+  test("getOnstarPlan rejects a missing account rather than using the token account", async () => {
+    const details = detailsPayload();
+    details.onstarInfo.onstarInfo.ownerAccount = "";
+    httpClient.get = jest.fn().mockResolvedValue({ data: details });
+    await expect(requestService.getOnstarPlan()).rejects.toThrow(
+      "requires an ownerAccount",
     );
+    expect(httpClient.get).toHaveBeenCalledTimes(1);
   });
 
-  test("getVehicleDetails with errors in response", async () => {
-    httpClient.post = jest.fn().mockResolvedValue({
-      data: {
-        errors: [{ message: "GraphQL error" }],
-        data: { vehicleDetails: null },
+  test.each([
+    [
+      "getVehicleRecallInfo",
+      "recalls",
+      "recallInfo",
+      {
+        recallId: "TEST-RECALL",
+        title: "Test recall",
+        type: "ZPSR",
+        typeDescription: "Product Safety Recall",
+        description: "Test description",
+        recallStatus: "A",
+        repairStatus: "complete",
+        repairStatusCode: "02",
+        repairDescription: "Test repair",
+        safetyRiskDescription: "Test risk",
+        completedDate: "2025-01-01",
       },
-    });
-
-    await expect(
-      requestService.setClient(httpClient).getVehicleDetails(),
-    ).rejects.toThrow("getVehicleDetails GraphQL errors present");
-  });
-
-  test("getVehicleDetails with non-success status", async () => {
-    const originalSendRequest = requestService["sendRequest"];
-    requestService["sendRequest"] = jest.fn().mockResolvedValue({
-      status: CommandResponseStatus.failure,
-      response: { data: {} },
-    });
-
-    await expect(
-      requestService.setClient(httpClient).getVehicleDetails(),
-    ).rejects.toThrow("getVehicleDetails request did not succeed");
-
-    requestService["sendRequest"] = originalSendRequest;
-  });
-
-  test("getOnstarPlan success", async () => {
-    httpClient.post = jest.fn().mockResolvedValue({
-      data: {
-        errors: [],
-        data: {
-          vehicleDetails: {
-            model: "Blazer EV",
-            make: "Chevrolet",
-            year: "2024",
-            planInfo: [],
-          },
-        },
-        extensions: null,
-        dataPresent: true,
+    ],
+    [
+      "getWarrantyInfo",
+      "warranty",
+      "warrantyInfo",
+      {
+        startMileage: 9,
+        endMileage: 36009,
+        startDate: "2024-01-01",
+        expirationDate: "2027-01-01",
+        typeDescription: "Test warranty",
+        status: "APPLICABLE",
+        notes: "00000000000000000000",
+        mileageUnit: "M",
       },
+    ],
+  ] as const)(
+    "%s preserves every returned field",
+    async (method, path, key, entry) => {
+      httpClient.get = jest
+        .fn()
+        .mockResolvedValue({ data: { [key]: [entry] } });
+
+      const result = await requestService[method]("othervin");
+      expect(result).toEqual({ data: { vehicleDetails: { [key]: [entry] } } });
+      expect(httpClient.get).toHaveBeenCalledWith(
+        `${onStarAppConfig.serviceUrl}/API-10276/mbff/vehicle-details/v1/OTHERVIN/${path}`,
+        expect.any(Object),
+      );
+      expect(httpClient.get).toHaveBeenCalledTimes(1);
+      expect(httpClient.post).not.toHaveBeenCalled();
+    },
+  );
+
+  describe.each([
+    ["getAccountVehicles", "vehicles"],
+    ["getOnstarPlan", "planInfo"],
+    ["getVehicleRecallInfo", "recallInfo"],
+    ["getWarrantyInfo", "warrantyInfo"],
+  ] as const)("%s collection validation", (method, key) => {
+    beforeEach(() => {
+      if (method === "getOnstarPlan") {
+        httpClient.get = jest
+          .fn()
+          .mockResolvedValueOnce({ data: detailsPayload() });
+      } else {
+        httpClient.get = jest.fn();
+      }
     });
 
-    const data = await requestService.setClient(httpClient).getOnstarPlan();
-    expect(data).toHaveProperty("data.vehicleDetails");
-    expect(Array.isArray((data as any).data.vehicleDetails.planInfo)).toBe(
-      true,
+    test("accepts an explicitly empty collection", async () => {
+      (httpClient.get as jest.Mock).mockResolvedValueOnce({
+        data: { [key]: [] },
+      });
+      const result = await requestService[method]();
+      expect(result).toHaveProperty(
+        method === "getAccountVehicles"
+          ? "data.vehicles"
+          : `data.vehicleDetails.${key}`,
+        [],
+      );
+    });
+
+    test.each([undefined, null, {}, [null]])(
+      "rejects malformed collections (%p)",
+      async (value) => {
+        (httpClient.get as jest.Mock).mockResolvedValueOnce({
+          data: { [key]: value },
+        });
+        await expect(requestService[method]()).rejects.toThrow(
+          `${method} response is missing`,
+        );
+      },
     );
+
+    test("rejects API errors even alongside a collection", async () => {
+      (httpClient.get as jest.Mock).mockResolvedValueOnce({
+        data: { [key]: [], errors: [{ message: "Not authorized" }] },
+      });
+      await expect(requestService[method]()).rejects.toThrow(
+        `${method} response contains errors`,
+      );
+    });
   });
 
-  test("getOnstarPlan with partial GraphQL errors returns data", async () => {
-    httpClient.post = jest.fn().mockResolvedValue({
-      data: {
-        errors: [{ message: "GraphQL error on offers" }],
-        data: {
-          vehicleDetails: {
-            model: "Blazer EV",
-            make: "Chevrolet",
-            year: "2024",
-            planInfo: [],
-          },
-        },
-      },
-    });
+  test.each(["metadata", "commands", "onstarInfo"] as const)(
+    "getVehicleDetails rejects a missing %s section",
+    async (section) => {
+      const payload = { ...detailsPayload(), [section]: {} };
+      httpClient.get = jest.fn().mockResolvedValue({ data: payload });
+      await expect(requestService.getVehicleDetails()).rejects.toThrow(
+        "response is missing",
+      );
+    },
+  );
 
-    const data = await requestService.setClient(httpClient).getOnstarPlan();
-    expect(data).toHaveProperty("data.vehicleDetails");
-  });
-
-  test("getOnstarPlan with errors and no vehicleDetails throws", async () => {
-    httpClient.post = jest.fn().mockResolvedValue({
-      data: {
-        errors: [{ message: "GraphQL error" }],
-        data: { vehicleDetails: null },
-      },
-    });
-
-    await expect(
-      requestService.setClient(httpClient).getOnstarPlan(),
-    ).rejects.toThrow("getOnstarPlan GraphQL errors present");
-  });
-
-  test("getOnstarPlan with non-success status", async () => {
-    const originalSendRequest = requestService["sendRequest"];
-    requestService["sendRequest"] = jest.fn().mockResolvedValue({
-      status: CommandResponseStatus.failure,
-      response: { data: {} },
-    });
-
-    await expect(
-      requestService.setClient(httpClient).getOnstarPlan(),
-    ).rejects.toThrow("getOnstarPlan request did not succeed");
-
-    requestService["sendRequest"] = originalSendRequest;
-  });
-
-  test("getVehicleRecallInfo success", async () => {
-    httpClient.post = jest.fn().mockResolvedValue({
-      data: {
-        errors: [],
-        data: {
-          vehicleDetails: {
-            recallInfo: [
-              {
-                recallId: "N252503010",
-                title: "Unintended Parking Brake Engagement",
-                type: "ZPSR",
-              },
-            ],
-          },
-        },
-        extensions: null,
-        dataPresent: true,
-      },
-    });
-
-    const data = await requestService
-      .setClient(httpClient)
-      .getVehicleRecallInfo();
-    expect(data).toHaveProperty("data.vehicleDetails.recallInfo");
-    expect(Array.isArray((data as any).data.vehicleDetails.recallInfo)).toBe(
-      true,
+  test.each([
+    "getAccountVehicles",
+    "getVehicleDetails",
+    "getOnstarPlan",
+    "getVehicleRecallInfo",
+    "getWarrantyInfo",
+  ] as const)("%s propagates request failures", async (method) => {
+    httpClient.get = jest.fn();
+    if (method === "getOnstarPlan") {
+      (httpClient.get as jest.Mock).mockResolvedValueOnce({
+        data: detailsPayload(),
+      });
+    }
+    (httpClient.get as jest.Mock).mockRejectedValueOnce(
+      new Error("API unavailable"),
     );
+    await expect(requestService[method]()).rejects.toThrow("API unavailable");
+    expect(httpClient.post).not.toHaveBeenCalled();
   });
 
-  test("getVehicleRecallInfo with errors in response", async () => {
-    httpClient.post = jest.fn().mockResolvedValue({
-      data: {
-        errors: [{ message: "GraphQL error" }],
-        data: { vehicleDetails: null },
+  test.each([undefined, "othervin"])(
+    "getSxmSubscriptionInfo returns an explicit unavailable result without network access (%s)",
+    async (vin) => {
+      const warning = jest.spyOn(console, "warn").mockImplementation();
+
+      const result = await requestService.getSxmSubscriptionInfo(vin);
+      expect(result).toEqual({
+        deprecated: true,
+        deprecationWarning:
+          "getSxmSubscriptionInfo is deprecated and unsupported; no replacement SiriusXM endpoint is available.",
+        data: { vehicleDetails: { sxmSubscriptionInfo: null } },
+      });
+      expect(httpClient.get).not.toHaveBeenCalled();
+      expect(httpClient.post).not.toHaveBeenCalled();
+      expect(requestService.getAuthToken).not.toHaveBeenCalled();
+
+      await requestService.getSxmSubscriptionInfo(vin);
+      expect(warning).toHaveBeenCalledTimes(1);
+      warning.mockRestore();
+    },
+  );
+
+  test.each([undefined, "not json", null, []])(
+    "garage GET rejects invalid JSON objects (%p)",
+    async (data) => {
+      httpClient.get = jest.fn().mockResolvedValue({ data });
+      await expect(requestService.getAccountVehicles()).rejects.toThrow(
+        "response is not a JSON object",
+      );
+    },
+  );
+
+  test("garage GET propagates HTTP errors", async () => {
+    httpClient.get = jest.fn().mockRejectedValue({
+      isAxiosError: true,
+      response: {
+        status: 403,
+        statusText: "Forbidden",
+        data: { error: "Not authorized" },
       },
     });
-
-    await expect(
-      requestService.setClient(httpClient).getVehicleRecallInfo(),
-    ).rejects.toThrow("getVehicleRecallInfo GraphQL errors present");
-  });
-
-  test("getVehicleRecallInfo with non-success status", async () => {
-    const originalSendRequest = requestService["sendRequest"];
-    requestService["sendRequest"] = jest.fn().mockResolvedValue({
-      status: CommandResponseStatus.failure,
-      response: { data: {} },
-    });
-
-    await expect(
-      requestService.setClient(httpClient).getVehicleRecallInfo(),
-    ).rejects.toThrow("getVehicleRecallInfo request did not succeed");
-
-    requestService["sendRequest"] = originalSendRequest;
-  });
-
-  test("getWarrantyInfo success", async () => {
-    httpClient.post = jest.fn().mockResolvedValue({
-      data: {
-        errors: [],
-        data: {
-          vehicleDetails: {
-            warrantyInfo: [
-              {
-                startMileage: 0,
-                endMileage: 60000,
-                startDate: "2023-01-01",
-                expirationDate: "2028-01-01",
-                typeDescription: "Powertrain Limited Warranty",
-                status: "APPLICABLE",
-                mileageUnit: "M",
-                notes: "00000000000000000000",
-              },
-            ],
-          },
-        },
-        extensions: null,
-        dataPresent: true,
-      },
-    });
-
-    const data = await requestService.setClient(httpClient).getWarrantyInfo();
-    expect(data).toHaveProperty("data.vehicleDetails.warrantyInfo");
-    expect(Array.isArray((data as any).data.vehicleDetails.warrantyInfo)).toBe(
-      true,
+    await expect(requestService.getAccountVehicles()).rejects.toThrow(
+      "Request Failed with status 403 - Forbidden",
     );
-  });
-
-  test("getWarrantyInfo with errors in response", async () => {
-    httpClient.post = jest.fn().mockResolvedValue({
-      data: {
-        errors: [{ message: "GraphQL error" }],
-        data: { vehicleDetails: null },
-      },
-    });
-
-    await expect(
-      requestService.setClient(httpClient).getWarrantyInfo(),
-    ).rejects.toThrow("getWarrantyInfo GraphQL errors present");
-  });
-
-  test("getWarrantyInfo with non-success status", async () => {
-    const originalSendRequest = requestService["sendRequest"];
-    requestService["sendRequest"] = jest.fn().mockResolvedValue({
-      status: CommandResponseStatus.failure,
-      response: { data: {} },
-    });
-
-    await expect(
-      requestService.setClient(httpClient).getWarrantyInfo(),
-    ).rejects.toThrow("getWarrantyInfo request did not succeed");
-
-    requestService["sendRequest"] = originalSendRequest;
-  });
-
-  test("getSxmSubscriptionInfo success", async () => {
-    httpClient.post = jest.fn().mockResolvedValue({
-      data: {
-        errors: [],
-        data: {
-          vehicleDetails: {
-            sxmSubscriptionInfo: {
-              deviceId: "TESTDEV01",
-              subscriptions: null,
-              channelAccountInfo: {
-                message: null,
-                radioId: "TESTDEV01",
-                marketType: null,
-                packageName: null,
-                expiryDate: null,
-                phoneNumber: null,
-              },
-              is360Device: true,
-              audioDeactDate: "2025-01-15T00:00:00Z",
-              audioDeactType: "PRE-PAID_EXPIRED",
-              suspended: null,
-              status: "INACTIVE",
-            },
-          },
-        },
-        extensions: null,
-        dataPresent: true,
-      },
-    });
-
-    const data = await requestService
-      .setClient(httpClient)
-      .getSxmSubscriptionInfo();
-    expect(data).toHaveProperty("data.vehicleDetails.sxmSubscriptionInfo");
-    expect((data as any).data.vehicleDetails.sxmSubscriptionInfo.deviceId).toBe(
-      "TESTDEV01",
-    );
-  });
-
-  test("getSxmSubscriptionInfo with errors in response", async () => {
-    httpClient.post = jest.fn().mockResolvedValue({
-      data: {
-        errors: [{ message: "GraphQL error" }],
-        data: { vehicleDetails: null },
-      },
-    });
-
-    await expect(
-      requestService.setClient(httpClient).getSxmSubscriptionInfo(),
-    ).rejects.toThrow("getSxmSubscriptionInfo GraphQL errors present");
-  });
-
-  test("getSxmSubscriptionInfo with non-success status", async () => {
-    const originalSendRequest = requestService["sendRequest"];
-    requestService["sendRequest"] = jest.fn().mockResolvedValue({
-      status: CommandResponseStatus.failure,
-      response: { data: {} },
-    });
-
-    await expect(
-      requestService.setClient(httpClient).getSxmSubscriptionInfo(),
-    ).rejects.toThrow("getSxmSubscriptionInfo request did not succeed");
-
-    requestService["sendRequest"] = originalSendRequest;
   });
 
   test("location", async () => {
@@ -752,7 +825,7 @@ describe("RequestService", () => {
   });
 
   test("getAccountVehicles with errors in response", async () => {
-    httpClient.post = jest.fn().mockResolvedValue({
+    httpClient.get = jest.fn().mockResolvedValue({
       data: {
         errors: [{ message: "GraphQL error" }],
         data: { vehicles: [] },
@@ -761,7 +834,7 @@ describe("RequestService", () => {
 
     await expect(
       requestService.setClient(httpClient).getAccountVehicles(),
-    ).rejects.toThrow("getAccountVehicles GraphQL errors present");
+    ).rejects.toThrow("getAccountVehicles response contains errors");
   });
 
   test("getAccountVehicles with non-success status", async () => {
@@ -1560,13 +1633,11 @@ describe("RequestService", () => {
 
   test("ensureVehicleIdFromGarage finds vehicleId", async () => {
     requestService["cachedVehicleId"] = undefined;
-    httpClient.post = jest.fn().mockResolvedValue({
+    httpClient.get = jest.fn().mockResolvedValue({
       data: {
-        data: {
-          vehicles: [
-            { vin: testConfig.vin.toUpperCase(), vehicleId: "found-456" },
-          ],
-        },
+        vehicles: [
+          { vin: testConfig.vin.toUpperCase(), vehicleId: "found-456" },
+        ],
       },
     });
 
@@ -1579,11 +1650,9 @@ describe("RequestService", () => {
 
   test("ensureVehicleIdFromGarage when vehicle not found", async () => {
     requestService["cachedVehicleId"] = undefined;
-    httpClient.post = jest.fn().mockResolvedValue({
+    httpClient.get = jest.fn().mockResolvedValue({
       data: {
-        data: {
-          vehicles: [{ vin: "DIFFERENTVIN", vehicleId: "other-789" }],
-        },
+        vehicles: [{ vin: "DIFFERENTVIN", vehicleId: "other-789" }],
       },
     });
 
@@ -1595,7 +1664,7 @@ describe("RequestService", () => {
 
   test("ensureVehicleIdFromGarage when getAccountVehicles throws", async () => {
     requestService["cachedVehicleId"] = undefined;
-    httpClient.post = jest.fn().mockRejectedValue(new Error("API error"));
+    httpClient.get = jest.fn().mockRejectedValue(new Error("API error"));
 
     const result = await requestService
       .setClient(httpClient)

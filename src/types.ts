@@ -160,7 +160,7 @@ export interface ChargeOverrideOptions {
   mode?: ChargeOverrideMode;
 }
 
-// v3 Garage GraphQL response types
+// Garage GET responses are adapted to the legacy data wrapper.
 export interface GarageVehicle {
   vin: string;
   vehicleId?: string;
@@ -177,6 +177,14 @@ export interface GarageVehicle {
   preDelivery?: boolean | null;
   orderNum?: string | null;
   orderStatus?: string | null;
+  isShoppingEnabled?: boolean;
+  isElectric?: boolean;
+  propulsionType?: string;
+  primaryVehArchCd?: string;
+  bodyStyle?: string;
+  supercruiseSupported?: boolean;
+  isLocationEntitled?: boolean;
+  isSendToNavEntitled?: boolean;
 }
 
 export interface GarageVehiclesResponse {
@@ -188,7 +196,7 @@ export interface GarageVehiclesResponse {
   dataPresent?: boolean;
 }
 
-// v3 Garage GraphQL vehicleDetails response types (keep flexible for now)
+// Normalized vehicle details; metadata retains its legacy field locations.
 export interface VehicleDetailsResponse {
   errors?: any[];
   data: {
@@ -198,17 +206,41 @@ export interface VehicleDetailsResponse {
   dataPresent?: boolean;
 }
 
-// v3 Garage GraphQL plan info subset from vehicleDetails
+export interface OnstarPlanInfo {
+  productCode?: string;
+  offeringId?: string;
+  planName?: string;
+  billingCadence?: string;
+  status?: string;
+  startDate?: string;
+  endDate?: string;
+  orderDate?: string;
+  pricePlan?: string;
+  isTrial?: boolean;
+  type?: string;
+  planType?: string;
+  isExpiring?: boolean;
+  orderItemTags?: string[];
+  [key: string]: unknown;
+}
+
+// Plans supplemented with identity and OnStar info from the details endpoint.
 export interface OnstarPlanResponse {
   errors?: any[];
   data: {
-    vehicleDetails: any; // includes model/make/year, onstarInfo, offers, activePlans, orders, planExpiryInfo, and planInfo
+    vehicleDetails: {
+      make?: string;
+      model?: string;
+      year?: string | number;
+      onstarInfo: Record<string, unknown>;
+      planInfo: OnstarPlanInfo[];
+    };
   };
   extensions?: any;
   dataPresent?: boolean;
 }
 
-// v3 Garage GraphQL warranty info response
+// Warranty GET response in the legacy wrapper.
 export interface WarrantyInfoResponse {
   errors?: any[];
   data: {
@@ -221,20 +253,19 @@ export interface WarrantyInfoResponse {
   dataPresent?: boolean;
 }
 
-// v3 Garage GraphQL SXM subscription info response
+/** @deprecated Retained for compatibility; subscription data is unavailable. */
 export interface SxmSubscriptionInfoResponse {
-  errors?: any[];
+  deprecated: true;
+  deprecationWarning: string;
   data: {
     vehicleDetails: {
-      sxmSubscriptionInfo: any | null;
+      sxmSubscriptionInfo: null;
       [k: string]: any;
     } | null;
   };
-  extensions?: any;
-  dataPresent?: boolean;
 }
 
-// v3 Garage GraphQL vehicle recall info response
+// Recall GET response in the legacy wrapper.
 export interface VehicleRecallInfoResponse {
   errors?: any[];
   data: {

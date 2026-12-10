@@ -123,7 +123,7 @@ async function main() {
     },
     {
       key: "getSxmSubscriptionInfo",
-      label: "getSxmSubscriptionInfo(vin?)",
+      label: "getSxmSubscriptionInfo(vin?) [deprecated; unavailable]",
       run: async () => {
         const ans = (await rl.question("VIN (blank to use env VIN): ")).trim();
         const vin = ans ? ans.toUpperCase() : undefined;

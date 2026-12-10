@@ -20,11 +20,16 @@ import {
   Result,
   CommandResponseStatus,
   GMAuthConfig,
+  GarageVehicle,
 } from "./types";
 import onStarAppConfig from "./onStarAppConfig.json";
 import axios from "axios";
 import { randomUUID } from "crypto";
 import { getGMAPIJWT } from "./auth/GMAuth";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
 enum OnStarApiCommand {
   LockDoor = "lock",
@@ -48,6 +53,7 @@ class RequestService {
   private requestPollingTimeoutSeconds: number;
   private requestPollingIntervalSeconds: number;
   private cachedVehicleId?: string;
+  private sxmDeprecationWarningLogged = false;
   // Cached EV session state (x-gm-token) and optional expiry
   private evSessionToken?: string;
   private evTokenExpiresAt?: number; // epoch ms, if decodable from JWT
@@ -545,239 +551,204 @@ class RequestService {
   async getAccountVehicles(): Promise<
     import("./types").GarageVehiclesResponse
   > {
-    // v3 GraphQL garage API per captured data
-    const url = `${onStarAppConfig.serviceUrl}/mbff/garage/v1`;
-    const graphQL =
-      "query getVehiclesMBFF {" +
-      "vehicles {" +
-      "vin vehicleId make model nickName year imageUrl onstarCapable vehicleType roleCode onstarStatusCode onstarAccountNumber preDelivery orderNum orderStatus" +
-      "}" +
-      "}";
-
-    const request = new Request(url)
-      .setMethod(RequestMethod.Post)
-      .setContentType("text/plain; charset=utf-8")
-      .setBody(graphQL)
-      .setCheckRequestStatus(false);
-
-    const result = await this.sendRequest(request);
-    const payload: any = result.response?.data;
-    if (result.status !== CommandResponseStatus.success) {
-      console.error("getAccountVehicles failed", {
-        status: result.status,
-        data: payload,
-      });
-      throw new Error("getAccountVehicles request did not succeed");
+    const payload = await this.getGarageResource(
+      `${onStarAppConfig.serviceUrl}/API-10278/mbff/garage-assets/v1/assets`,
+      "getAccountVehicles",
+    );
+    if (
+      !Array.isArray(payload.vehicles) ||
+      !payload.vehicles.every(
+        (vehicle): vehicle is GarageVehicle =>
+          isRecord(vehicle) && typeof vehicle.vin === "string",
+      )
+    ) {
+      throw new Error(
+        "getAccountVehicles response is missing a valid vehicles array",
+      );
     }
-    if (payload && Array.isArray(payload.errors) && payload.errors.length) {
-      console.error("getAccountVehicles GraphQL errors", {
-        errors: payload.errors,
-      });
-      throw new Error("getAccountVehicles GraphQL errors present");
-    }
-    return payload as import("./types").GarageVehiclesResponse;
+    return { data: { vehicles: payload.vehicles } };
   }
 
   async getVehicleDetails(
     vin?: string,
   ): Promise<import("./types").VehicleDetailsResponse> {
-    const url = `${onStarAppConfig.serviceUrl}/mbff/garage/v1`;
-    const qVin = (vin || this.config.vin).toUpperCase();
-    const graphQL =
-      "query getMbffGarageVehicleDetails {" +
-      `vehicleDetails(vin: "${qVin}") {` +
-      "vin make model year onstarCapable imageUrl rpoCodes orderDate permissions { userPermissions accountPermissions { acctNum permissions disabledPermissionsResponse { code reason } } devicePermissions { id permissions disabledPermissions { code reason } } } " +
-      "vehicleCommands { name url serviceId isEligible inEligibleReason metaData { supportedDiagnostics } } " +
-      "color { exteriorColor interiorTrimColor } " +
-      "vehicleMetaData { propulsionAndFuelType { fuelCategory propulsionType } unit { unitGen unitGenDescription } configuredCountry bodyStyle features extColor } " +
-      "onstarInfo { onStarStatus ownerAccount isShared associatedDate }" +
-      "}" +
-      "}";
-
-    const request = new Request(url)
-      .setMethod(RequestMethod.Post)
-      .setContentType("text/plain; charset=utf-8")
-      .setBody(graphQL)
-      .setCheckRequestStatus(false);
-
-    const result = await this.sendRequest(request);
-    const payload: any = result.response?.data;
-    if (result.status !== CommandResponseStatus.success) {
-      console.error("getVehicleDetails failed", {
-        status: result.status,
-        data: payload,
-      });
-      throw new Error("getVehicleDetails request did not succeed");
+    const payload = await this.getGarageResource(
+      `${this.getVehicleDetailsUrl(vin)}/details?include=metadata%2Ccommands%2ConstarInfo`,
+      "getVehicleDetails",
+    );
+    if (
+      typeof payload.vin !== "string" ||
+      !isRecord(payload.metadata) ||
+      !isRecord(payload.metadata.metadata) ||
+      !isRecord(payload.commands) ||
+      !isRecord(payload.commands.permissions) ||
+      !Array.isArray(payload.commands.vehicleCommands) ||
+      !isRecord(payload.onstarInfo) ||
+      !isRecord(payload.onstarInfo.onstarInfo)
+    ) {
+      throw new Error(
+        "getVehicleDetails response is missing metadata, commands, or onstarInfo",
+      );
     }
-    if (payload && Array.isArray(payload.errors) && payload.errors.length) {
-      console.error("getVehicleDetails GraphQL errors", {
-        errors: payload.errors,
-      });
-      throw new Error("getVehicleDetails GraphQL errors present");
-    }
-    return payload as import("./types").VehicleDetailsResponse;
+
+    const {
+      propulsionAndFuelType,
+      unit,
+      configuredCountry,
+      bodyStyle,
+      features,
+      extColor,
+      primaryVehArchCd,
+      extManufColorCd,
+      extManufColor,
+      ...metadata
+    } = payload.metadata.metadata;
+    return {
+      data: {
+        vehicleDetails: {
+          ...metadata,
+          vin: payload.vin,
+          permissions: payload.commands.permissions,
+          vehicleCommands: payload.commands.vehicleCommands,
+          vehicleMetaData: {
+            propulsionAndFuelType,
+            unit,
+            configuredCountry,
+            bodyStyle,
+            features,
+            extColor,
+            primaryVehArchCd,
+            extManufColorCd,
+            extManufColor,
+          },
+          onstarInfo: payload.onstarInfo.onstarInfo,
+        },
+      },
+    };
   }
 
   async getOnstarPlan(
     vin?: string,
   ): Promise<import("./types").OnstarPlanResponse> {
-    const url = `${onStarAppConfig.serviceUrl}/mbff/garage/v1`;
-    const qVin = (vin || this.config.vin).toUpperCase();
-    const graphQL =
-      "query getPlanInfo {" +
-      `vehicleDetails(vin: "${qVin}") {` +
-      "model make year " +
-      "onstarInfo { onStarStatus ownerAccount isShared associatedDate } " +
-      "offers { productCode offerName associatedOfferingCode retailPrice billingCadence productRank discounts { name discountCategory price duration { uom value } } } " +
-      "activePlans { offeringId isTrial orderNumber productId billingCadence startDate endDate } " +
-      "orders { offeringId trial status salesOrderType salesProducts { salesProductType orderNumber salesProductId billingCadence startDate endDate } } " +
-      "planExpiryInfo { productCode planName startDate endDate expiryDate orderDate isTrial type billingCadence cancelDate status features { featureCode featureName priorityNumber featureCategoryCode } additionalInfo { radioId } } " +
-      "planInfo { productCode billingCadence status startDate endDate expiryDate cancelDate orderDate pricePlan productType isTrial orderItemTags offers { offerName associatedOfferingCode retailPrice billingCadence productRank discounts { name discountCategory price duration { uom value } } } } " +
-      "}" +
-      "}";
-
-    const request = new Request(url)
-      .setMethod(RequestMethod.Post)
-      .setContentType("text/plain; charset=utf-8")
-      .setBody(graphQL)
-      .setCheckRequestStatus(false);
-
-    const result = await this.sendRequest(request);
-    const payload: any = result.response?.data;
-    if (result.status !== CommandResponseStatus.success) {
-      console.error("getOnstarPlan failed", {
-        status: result.status,
-        data: payload,
-      });
-      throw new Error("getOnstarPlan request did not succeed");
+    const {
+      data: { vehicleDetails },
+    } = await this.getVehicleDetails(vin);
+    const { make, model, year, onstarInfo } = vehicleDetails;
+    const accountNumber = onstarInfo.ownerAccount;
+    if (typeof accountNumber !== "string" || !accountNumber.trim()) {
+      throw new Error(
+        "getOnstarPlan requires an ownerAccount for the requested VIN",
+      );
     }
-    if (payload && Array.isArray(payload.errors) && payload.errors.length) {
-      // If we have partial data alongside errors, log a warning and return
-      // the partial response instead of throwing. This handles cases where
-      // some GraphQL fields fail (e.g. offers) but plan data is still available.
-      if (payload.data?.vehicleDetails) {
-        console.warn(
-          "getOnstarPlan GraphQL partial errors (returning available data)",
-          {
-            errors: payload.errors,
-          },
-        );
-      } else {
-        console.error("getOnstarPlan GraphQL errors", {
-          errors: payload.errors,
-        });
-        throw new Error("getOnstarPlan GraphQL errors present");
-      }
+    const query = new URLSearchParams({ accountNumber });
+    const payload = await this.getGarageResource(
+      `${this.getVehicleDetailsUrl(vin)}/plans?${query.toString()}`,
+      "getOnstarPlan",
+    );
+    if (!Array.isArray(payload.planInfo) || !payload.planInfo.every(isRecord)) {
+      throw new Error(
+        "getOnstarPlan response is missing a valid planInfo array",
+      );
     }
-    return payload as import("./types").OnstarPlanResponse;
+    return {
+      data: {
+        vehicleDetails: {
+          make,
+          model,
+          year,
+          onstarInfo,
+          planInfo: payload.planInfo,
+        },
+      },
+    };
   }
 
   async getVehicleRecallInfo(
     vin?: string,
   ): Promise<import("./types").VehicleRecallInfoResponse> {
-    const url = `${onStarAppConfig.serviceUrl}/mbff/garage/v1`;
-    const qVin = (vin || this.config.vin).toUpperCase();
-    const graphQL =
-      "query getVehicleRecallInfo {" +
-      `vehicleDetails(vin: "${qVin}") {` +
-      "recallInfo { recallId title type typeDescription description recallStatus repairStatus repairStatusCode repairDescription safetyRiskDescription completedDate }" +
-      "}" +
-      "}";
-
-    const request = new Request(url)
-      .setMethod(RequestMethod.Post)
-      .setContentType("text/plain; charset=utf-8")
-      .setBody(graphQL)
-      .setCheckRequestStatus(false);
-
-    const result = await this.sendRequest(request);
-    const payload: any = result.response?.data;
-    if (result.status !== CommandResponseStatus.success) {
-      console.error("getVehicleRecallInfo failed", {
-        status: result.status,
-        data: payload,
-      });
-      throw new Error("getVehicleRecallInfo request did not succeed");
+    const payload = await this.getGarageResource(
+      `${this.getVehicleDetailsUrl(vin)}/recalls`,
+      "getVehicleRecallInfo",
+    );
+    if (
+      !Array.isArray(payload.recallInfo) ||
+      !payload.recallInfo.every(isRecord)
+    ) {
+      throw new Error(
+        "getVehicleRecallInfo response is missing a valid recallInfo array",
+      );
     }
-    if (payload && Array.isArray(payload.errors) && payload.errors.length) {
-      console.error("getVehicleRecallInfo GraphQL errors", {
-        errors: payload.errors,
-      });
-      throw new Error("getVehicleRecallInfo GraphQL errors present");
-    }
-    return payload as import("./types").VehicleRecallInfoResponse;
+    return { data: { vehicleDetails: { recallInfo: payload.recallInfo } } };
   }
 
   async getWarrantyInfo(
     vin?: string,
   ): Promise<import("./types").WarrantyInfoResponse> {
-    const url = `${onStarAppConfig.serviceUrl}/mbff/garage/v1`;
-    const qVin = (vin || this.config.vin).toUpperCase();
-    const graphQL =
-      "query getWarrantyInfo {" +
-      `vehicleDetails(vin: "${qVin}") {` +
-      "warrantyInfo { startMileage endMileage startDate expirationDate typeDescription status mileageUnit notes } " +
-      "}" +
-      "}";
-
-    const request = new Request(url)
-      .setMethod(RequestMethod.Post)
-      .setContentType("text/plain; charset=utf-8")
-      .setBody(graphQL)
-      .setCheckRequestStatus(false);
-
-    const result = await this.sendRequest(request);
-    const payload: any = result.response?.data;
-    if (result.status !== CommandResponseStatus.success) {
-      console.error("getWarrantyInfo failed", {
-        status: result.status,
-        data: payload,
-      });
-      throw new Error("getWarrantyInfo request did not succeed");
+    const payload = await this.getGarageResource(
+      `${this.getVehicleDetailsUrl(vin)}/warranty`,
+      "getWarrantyInfo",
+    );
+    if (
+      !Array.isArray(payload.warrantyInfo) ||
+      !payload.warrantyInfo.every(isRecord)
+    ) {
+      throw new Error(
+        "getWarrantyInfo response is missing a valid warrantyInfo array",
+      );
     }
-    if (payload && Array.isArray(payload.errors) && payload.errors.length) {
-      console.error("getWarrantyInfo GraphQL errors", {
-        errors: payload.errors,
-      });
-      throw new Error("getWarrantyInfo GraphQL errors present");
-    }
-    return payload as import("./types").WarrantyInfoResponse;
+    return { data: { vehicleDetails: { warrantyInfo: payload.warrantyInfo } } };
   }
 
+  /** @deprecated SiriusXM subscription information is no longer supported. */
   async getSxmSubscriptionInfo(
-    vin?: string,
+    _vin?: string,
   ): Promise<import("./types").SxmSubscriptionInfoResponse> {
-    const url = `${onStarAppConfig.serviceUrl}/mbff/garage/v1`;
-    const qVin = (vin || this.config.vin).toUpperCase();
-    const graphQL =
-      "query getSxmSubscriptionInfo {" +
-      `vehicleDetails(vin: "${qVin}") {` +
-      "sxmSubscriptionInfo { deviceId subscriptions { subscriptionName packageId marketType startDate endDate services } channelAccountInfo { message radioId marketType packageName expiryDate phoneNumber } is360Device audioDeactDate audioDeactType suspended status } " +
-      "}" +
-      "}";
+    const deprecationWarning =
+      "getSxmSubscriptionInfo is deprecated and unsupported; no replacement SiriusXM endpoint is available.";
+    if (!this.sxmDeprecationWarningLogged) {
+      console.warn(deprecationWarning);
+      this.sxmDeprecationWarningLogged = true;
+    }
+    return {
+      deprecated: true,
+      deprecationWarning,
+      data: { vehicleDetails: { sxmSubscriptionInfo: null } },
+    };
+  }
 
+  private getVehicleDetailsUrl(vin?: string): string {
+    const qVin = encodeURIComponent((vin || this.config.vin).toUpperCase());
+    return `${onStarAppConfig.serviceUrl}/API-10276/mbff/vehicle-details/v1/${qVin}`;
+  }
+
+  private async getGarageResource(
+    url: string,
+    method: string,
+  ): Promise<Record<string, unknown>> {
     const request = new Request(url)
-      .setMethod(RequestMethod.Post)
-      .setContentType("text/plain; charset=utf-8")
-      .setBody(graphQL)
+      .setMethod(RequestMethod.Get)
+      .setContentType("application/json")
+      .setHeaders({
+        channel: "MOBILE",
+        app: "myChevrolet",
+        "app-version": onStarAppConfig.appVersion,
+      })
       .setCheckRequestStatus(false);
-
     const result = await this.sendRequest(request);
-    const payload: any = result.response?.data;
     if (result.status !== CommandResponseStatus.success) {
-      console.error("getSxmSubscriptionInfo failed", {
-        status: result.status,
-        data: payload,
-      });
-      throw new Error("getSxmSubscriptionInfo request did not succeed");
+      throw new Error(`${method} request did not succeed`);
     }
-    if (payload && Array.isArray(payload.errors) && payload.errors.length) {
-      console.error("getSxmSubscriptionInfo GraphQL errors", {
-        errors: payload.errors,
-      });
-      throw new Error("getSxmSubscriptionInfo GraphQL errors present");
+    const payload: unknown = result.response?.data;
+    if (!isRecord(payload)) {
+      throw new Error(`${method} response is not a JSON object`);
     }
-    return payload as import("./types").SxmSubscriptionInfoResponse;
+    if (
+      payload.error ||
+      (Array.isArray(payload.errors) && payload.errors.length)
+    ) {
+      throw new Error(`${method} response contains errors`);
+    }
+    return payload;
   }
 
   async location(): Promise<Result> {
@@ -974,7 +945,7 @@ class RequestService {
       accept: "application/json",
       "accept-encoding": "gzip",
       "accept-language": "en-US",
-      appversion: "myOwner-chevrolet-android-8.20.0-v73",
+      appversion: onStarAppConfig.appVersionHeader,
       locale: "en-US",
       "content-type": request.getContentType(),
       "user-agent": onStarAppConfig.userAgent,

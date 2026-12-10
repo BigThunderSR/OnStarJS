@@ -29,7 +29,7 @@ Notes
 - Builds the library before running to ensure `dist/` is up to date.
 - Shows full result payloads to help with debugging.
 - Includes a toggle to flip `checkRequestStatus` at runtime.
-- Includes `getWarrantyInfo` and `getSxmSubscriptionInfo` commands for warranty and SiriusXM data.
+- Includes `getWarrantyInfo` for warranty data. `getSxmSubscriptionInfo` is deprecated, returns an explicit unavailable result, and logs one warning per client without a network request.
 - Includes `simulateReauth` command that deletes tokens, authenticates twice, and prints Xvfb diagnostics.
 
 ### `setup-env.js`

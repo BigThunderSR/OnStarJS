@@ -126,6 +126,10 @@ When `checkRequestStatus` is true, this is how long a request will make subseque
 
 For commands that return data like diagnostics or location, the data returned by the API is accessible via `result.response.data`
 
+Garage methods use JSON GET endpoints and retain `data.vehicles` or
+`data.vehicleDetails` response wrappers. See [Garage API migration](docs/GARAGE_API_MIGRATION.md)
+for the captured field comparison, normalization rules, and unavailable fields.
+
 ## Commands
 
 ### Action Command API Compatibility
@@ -163,15 +167,16 @@ onStar.getVehicleDetails([vin]);
 <details id="get-onstar-plan">
 <summary>Get OnStar Plan</summary>
 
-Returns OnStar subscription plan information including offers, active plans, orders, plan expiry info, and OnStar account status (status, owner account, shared flag).
+Returns `data.vehicleDetails.planInfo`, plus `make`, `model`, `year`, and
+`onstarInfo`. Fetches vehicle details first to obtain the requested VIN's
+`ownerAccount`, then sends it as the plans endpoint's `accountNumber`.
 
-**Note:** Plan detail fields (`planInfo`, `planExpiryInfo`, `activePlans`, `orders`, `offers`) are only populated for primary account holders. Shared accounts will receive `onstarInfo` with the active status but plan details will be empty or trigger partial errors that are handled gracefully.
-
-> **⚠️ Changes in v2.16.0:**
->
-> - **Fixed `offers` field names** — The `offers` sub-fields have been corrected to match the current API schema (`productCode`, `offerName`, `associatedOfferingCode`, `retailPrice`, `billingCadence`, `productRank`). The previous sub-fields (`offerId`, `expirationDate`, `category`) no longer exist in the API.
-> - **Partial error tolerance** — Previously, any GraphQL error in the response caused the method to throw. Now, if `vehicleDetails` data is present alongside errors (e.g. shared accounts where offers fail), the method returns the partial data with a warning instead of throwing.
-> - **New fields added** — `onstarInfo`, `activePlans`, and `orders` are now included in the response. These are additive and non-breaking.
+The replacement endpoint does not supply the old `offers`, `activePlans`,
+`orders`, or `planExpiryInfo` collections in the supplied capture; these are
+not synthesized. Shared-account plan availability is not established by that
+capture. Missing account numbers, failed requests, and malformed responses
+reject rather than returning misleading empty plans. An actual `planInfo: []`
+response is preserved.
 
 ```javascript
 onStar.getOnstarPlan([vin]);
@@ -216,7 +221,13 @@ onStar.getWarrantyInfo([vin]);
 <details id="get-sxm-subscription-info">
 <summary>Get SXM Subscription Info</summary>
 
-Returns SiriusXM satellite radio subscription information including device ID, subscription status, channel account details, and deactivation info.
+**Deprecated / unsupported:** No replacement SiriusXM endpoint is known.
+This method remains callable for compatibility and resolves without
+authentication or a network request to
+`{ deprecated: true, deprecationWarning, data: { vehicleDetails: {
+sxmSubscriptionInfo: null } } }`. It logs the deprecation warning once per
+`RequestService` instance. `null` means the subscription information is
+unavailable; it does not mean that the vehicle has no SiriusXM subscription.
 
 ```javascript
 onStar.getSxmSubscriptionInfo([vin]);

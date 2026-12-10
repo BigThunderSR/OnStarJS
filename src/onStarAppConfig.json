@@ -1,5 +1,7 @@
 {
   "serviceUrl": "https://na-mobile-api.gm.com",
-  "clientVersion": "8.20.0.8164",
+  "clientVersion": "8.23.0.8203",
+  "appVersion": "8.23.0",
+  "appVersionHeader": "myOwner-chevrolet-android-8.23.0-0",
   "userAgent": "myOwner App"
 }

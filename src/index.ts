@@ -44,6 +44,7 @@ class OnStar {
     return this.requestService.getWarrantyInfo(vin);
   }
 
+  /** @deprecated SiriusXM subscription information is no longer supported. */
   async getSxmSubscriptionInfo(vin?: string) {
     return this.requestService.getSxmSubscriptionInfo(vin);
   }
