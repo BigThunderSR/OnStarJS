@@ -669,6 +669,8 @@ class RequestService {
     const payload = await this.getGarageResource(
       `${this.getVehicleDetailsUrl(vin)}/recalls`,
       "getVehicleRecallInfo",
+      // GM answers some vehicles with HTTP 204 and an empty body.
+      { recallInfo: [] },
     );
     if (
       !Array.isArray(payload.recallInfo) ||
@@ -724,6 +726,7 @@ class RequestService {
   private async getGarageResource(
     url: string,
     method: string,
+    emptyBodyPayload?: Record<string, unknown>,
   ): Promise<Record<string, unknown>> {
     const request = new Request(url)
       .setMethod(RequestMethod.Get)
@@ -739,6 +742,9 @@ class RequestService {
       throw new Error(`${method} request did not succeed`);
     }
     const payload: unknown = result.response?.data;
+    if (emptyBodyPayload && payload === "") {
+      return emptyBodyPayload;
+    }
     if (!isRecord(payload)) {
       throw new Error(`${method} response is not a JSON object`);
     }

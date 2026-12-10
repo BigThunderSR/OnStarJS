@@ -518,7 +518,14 @@ describe("RequestService", () => {
     },
   );
 
-  test.each([undefined, "not json", null, []])(
+  test("getVehicleRecallInfo treats an empty (HTTP 204) body as no recalls", async () => {
+    httpClient.get = jest.fn().mockResolvedValue({ data: "" });
+    await expect(requestService.getVehicleRecallInfo()).resolves.toEqual({
+      data: { vehicleDetails: { recallInfo: [] } },
+    });
+  });
+
+  test.each([undefined, "", "not json", null, []])(
     "garage GET rejects invalid JSON objects (%p)",
     async (data) => {
       httpClient.get = jest.fn().mockResolvedValue({ data });

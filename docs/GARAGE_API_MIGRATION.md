@@ -110,7 +110,8 @@ Nested coverage and additions:
 - `onstarInfo` retains `onStarStatus`, `ownerAccount`, `isShared`, and
   `associatedDate`; adds `accountType` and `address` (`line1`, `line2`, `city`,
   `stateOrProvince`, `country`, `postalCode`). Be mindful that logging full
-  results can now expose an account address.
+  results can now expose an account address. For a shared (driver) account,
+  `isShared` is `true` and `associatedDate` and `accountType` are absent.
 
 ## Plans
 
@@ -133,9 +134,10 @@ are not supplied here. `type` is preserved as-is, not guessed to be an alias for
 `productType`. Likewise, `endDate` is not copied into `expiryDate`.
 All returned plan entries, including inactive ones, are preserved.
 
-Owner and shared (driver) accounts were both tested; shared accounts receive
-full `planInfo`, unlike the old GraphQL partial response. Empty results and
-errors depend on the service.
+Owner and shared (driver) accounts were compared on the same two vehicles:
+`planInfo` was identical, and both sent the vehicle's `ownerAccount`. Only
+`onstarInfo` differed (see above). Empty results and errors depend on the
+service.
 
 ## Recalls and warranties
 
@@ -152,6 +154,10 @@ additions, removals, or renames were observed.
 
 Numeric mileage, string codes/notes (including leading zeros), dates, completed
 recalls, and expired warranties are preserved without conversion or filtering.
+
+The recalls endpoint returned HTTP 204 with an empty body for one tested
+vehicle (on both owner and shared accounts); `getVehicleRecallInfo` returns
+`recallInfo: []` for an empty body. Other garage methods still reject one.
 
 ## SiriusXM
 
@@ -173,10 +179,13 @@ SiriusXM stub. They do not prove live endpoint availability.
 Validation completed for this migration:
 
 - `pnpm build`: passed.
-- `pnpm test:unit --runInBand --silent`: passed (7 suites, 245 tests; 6 skipped).
+- `pnpm test:unit --runInBand --silent`: passed (7 suites, 247 tests; 6 skipped).
 - A read-only smoke check using the built library and configured account passed
   for all five migrated methods after adding the captured routing headers.
   Returned data had the expected legacy wrappers and normalized detail fields.
   This does not establish historical value parity.
-- The same read-only smoke check passed for all five migrated methods on a
-  shared (driver) account, including `getOnstarPlan`.
+- Owner and shared (driver) accounts were compared field by field on the same
+  two vehicles. Vehicle details differed only in `permissions`, the
+  eligibility of `proactiveAlert` and `setHotspotInfo` (ineligible when
+  shared), and `onstarInfo`. Plans differed only in `onstarInfo`. Recalls and
+  warranties were identical.

@@ -173,8 +173,8 @@ Returns `data.vehicleDetails.planInfo`, plus `make`, `model`, `year`, and
 
 The replacement endpoint does not supply the old `offers`, `activePlans`,
 `orders`, or `planExpiryInfo` collections in the supplied capture; these are
-not synthesized. Shared (driver) accounts were tested and receive full
-`planInfo`. Missing account numbers, failed requests, and malformed responses
+not synthesized. For the same vehicle, owner and shared (driver) accounts
+returned identical `planInfo` in testing. Missing account numbers, failed requests, and malformed responses
 reject rather than returning misleading empty plans. An actual `planInfo: []`
 response is preserved.
 
