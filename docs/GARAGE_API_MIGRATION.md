@@ -133,9 +133,9 @@ are not supplied here. `type` is preserved as-is, not guessed to be an alias for
 `productType`. Likewise, `endDate` is not copied into `expiryDate`.
 All returned plan entries, including inactive ones, are preserved.
 
-Only an owner-vehicle plans response was supplied. Shared-account plan access,
-empty results, and errors depend on the service; the library does not claim that
-the old shared-account partial response behavior still works.
+Owner and shared (driver) accounts were both tested; shared accounts receive
+full `planInfo`, unlike the old GraphQL partial response. Empty results and
+errors depend on the service.
 
 ## Recalls and warranties
 
@@ -168,8 +168,7 @@ Unit tests use synthetic captures with the observed nesting and field types,
 not personal vehicle/account/address data. They cover GET routing, authentication,
 legacy output locations, added fields, explicit VINs and account selection,
 empty/malformed collections, request errors, garage vehicle-ID lookup, and the
-SiriusXM stub. They do not prove live endpoint availability or shared-account
-entitlement.
+SiriusXM stub. They do not prove live endpoint availability.
 
 Validation completed for this migration:
 
@@ -178,4 +177,6 @@ Validation completed for this migration:
 - A read-only smoke check using the built library and configured account passed
   for all five migrated methods after adding the captured routing headers.
   Returned data had the expected legacy wrappers and normalized detail fields.
-  This does not establish historical value parity or shared-account plan access.
+  This does not establish historical value parity.
+- The same read-only smoke check passed for all five migrated methods on a
+  shared (driver) account, including `getOnstarPlan`.
