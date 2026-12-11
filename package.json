@@ -87,7 +87,7 @@
   "devDependencies": {
     "@rollup/plugin-commonjs": "^29.1.1",
     "@rollup/plugin-json": "^6.2.0",
-    "@rollup/plugin-node-resolve": "^16.0.3",
+    "@rollup/plugin-node-resolve": "^16.1.0",
     "@rollup/plugin-typescript": "^12.3.1",
     "@types/jest": "^30.0.0",
     "@types/jsonwebtoken": "^9.0.10",
