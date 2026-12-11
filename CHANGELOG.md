@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [2.17.0](https://github.com/BigThunderSR/OnStarJS/compare/v2.16.8...v2.17.0) (2026-12-11)
+
+### Features
+
+* Migrate to new Garage API endpoints and update data structures ([debd79e](https://github.com/BigThunderSR/OnStarJS/commit/debd79ea4cbc1654170fea84ef11dca97121ba26))
+
+### Bug Fixes
+
+* avoid reauthentication with invalid tokens ([d34b9dc](https://github.com/BigThunderSR/OnStarJS/commit/d34b9dc431f5b4587129f1d1a5d0ba49e02e8b82))
+* **deps:** bump axios from 1.21.1 to 1.22.0 ([f557236](https://github.com/BigThunderSR/OnStarJS/commit/f557236697e3b1cf76d7657f2e080293c6b7b802))
+* **deps:** bump cross-spawn from 7.0.6 to 7.1.2 ([502c1a5](https://github.com/BigThunderSR/OnStarJS/commit/502c1a515a9695414081ee5c30ecca77a3eff8c4))
+* treat empty recalls response (HTTP 204) as no recalls; document owner/shared comparison ([f44d204](https://github.com/BigThunderSR/OnStarJS/commit/f44d20404fa6fae9f6fc94c4ace02838eb3f5459))
+
 ## [2.16.8](https://github.com/BigThunderSR/OnStarJS/compare/v2.16.7...v2.16.8) (2026-11-13)
 
 ### Bug Fixes
