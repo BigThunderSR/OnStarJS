@@ -31,6 +31,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function getGarageErrorDetails(payload: unknown): string | undefined {
+  if (
+    isRecord(payload) &&
+    Array.isArray(payload.errors) &&
+    payload.errors.length
+  ) {
+    return JSON.stringify(payload.errors);
+  }
+  return undefined;
+}
+
 enum OnStarApiCommand {
   LockDoor = "lock",
   UnlockDoor = "unlock",
@@ -734,10 +745,19 @@ class RequestService {
       .setHeaders({
         channel: "MOBILE",
         app: "myChevrolet",
+        "accept-language": "en-US",
         "app-version": onStarAppConfig.appVersion,
       })
       .setCheckRequestStatus(false);
-    const result = await this.sendRequest(request);
+    const result = await this.sendRequest(request).catch((error: unknown) => {
+      if (error instanceof RequestError) {
+        const details = getGarageErrorDetails(error.getResponse()?.data);
+        if (details) {
+          error.message += `: ${details}`;
+        }
+      }
+      throw error;
+    });
     if (result.status !== CommandResponseStatus.success) {
       throw new Error(`${method} request did not succeed`);
     }
@@ -748,11 +768,11 @@ class RequestService {
     if (!isRecord(payload)) {
       throw new Error(`${method} response is not a JSON object`);
     }
-    if (
-      payload.error ||
-      (Array.isArray(payload.errors) && payload.errors.length)
-    ) {
-      throw new Error(`${method} response contains errors`);
+    const details = getGarageErrorDetails(payload);
+    if (payload.error || details) {
+      throw new Error(
+        `${method} response contains errors${details ? `: ${details}` : ""}`,
+      );
     }
     return payload;
   }

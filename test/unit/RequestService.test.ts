@@ -168,6 +168,7 @@ describe("RequestService", () => {
           "content-type": "application/json",
           channel: "MOBILE",
           app: "myChevrolet",
+          "accept-language": "en-US",
           "app-version": onStarAppConfig.appVersion,
           appversion: onStarAppConfig.appVersionHeader,
         }),
@@ -549,6 +550,27 @@ describe("RequestService", () => {
     );
   });
 
+  test("garage GET includes GM error details in HTTP failures", async () => {
+    const errors = [
+      {
+        code: "MBFF-MISSING-PARAMETER-LOCALE-400",
+        message: "header is required",
+        field: "accept-language",
+      },
+    ];
+    httpClient.get = jest.fn().mockRejectedValue({
+      isAxiosError: true,
+      response: {
+        status: 400,
+        statusText: "Bad Request",
+        data: { errors },
+      },
+    });
+    await expect(requestService.getAccountVehicles()).rejects.toThrow(
+      `Request Failed with status 400 - Bad Request: ${JSON.stringify(errors)}`,
+    );
+  });
+
   test("location", async () => {
     const result = await requestService.location();
 
@@ -832,16 +854,19 @@ describe("RequestService", () => {
   });
 
   test("getAccountVehicles with errors in response", async () => {
+    const errors = [{ message: "Garage API error" }];
     httpClient.get = jest.fn().mockResolvedValue({
       data: {
-        errors: [{ message: "GraphQL error" }],
+        errors,
         data: { vehicles: [] },
       },
     });
 
     await expect(
       requestService.setClient(httpClient).getAccountVehicles(),
-    ).rejects.toThrow("getAccountVehicles response contains errors");
+    ).rejects.toThrow(
+      `getAccountVehicles response contains errors: ${JSON.stringify(errors)}`,
+    );
   });
 
   test("getAccountVehicles with non-success status", async () => {
