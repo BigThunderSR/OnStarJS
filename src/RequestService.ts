@@ -32,14 +32,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function getGarageErrorDetails(payload: unknown): string | undefined {
-  if (
-    isRecord(payload) &&
-    Array.isArray(payload.errors) &&
-    payload.errors.length
-  ) {
-    return JSON.stringify(payload.errors);
+  if (!isRecord(payload)) {
+    return undefined;
   }
-  return undefined;
+  const { error, errors } = payload;
+  const details = [];
+  if (error) {
+    details.push(typeof error === "string" ? error : JSON.stringify(error));
+  }
+  if (Array.isArray(errors) && errors.length) {
+    details.push(JSON.stringify(errors));
+  }
+  return details.length ? details.join("; ") : undefined;
 }
 
 enum OnStarApiCommand {
@@ -745,7 +749,6 @@ class RequestService {
       .setHeaders({
         channel: "MOBILE",
         app: "myChevrolet",
-        "accept-language": "en-US",
         "app-version": onStarAppConfig.appVersion,
       })
       .setCheckRequestStatus(false);
@@ -769,10 +772,8 @@ class RequestService {
       throw new Error(`${method} response is not a JSON object`);
     }
     const details = getGarageErrorDetails(payload);
-    if (payload.error || details) {
-      throw new Error(
-        `${method} response contains errors${details ? `: ${details}` : ""}`,
-      );
+    if (details) {
+      throw new Error(`${method} response contains errors: ${details}`);
     }
     return payload;
   }

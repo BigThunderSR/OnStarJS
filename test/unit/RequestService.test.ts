@@ -168,7 +168,6 @@ describe("RequestService", () => {
           "content-type": "application/json",
           channel: "MOBILE",
           app: "myChevrolet",
-          "accept-language": "en-US",
           "app-version": onStarAppConfig.appVersion,
           appversion: onStarAppConfig.appVersionHeader,
         }),
@@ -536,7 +535,7 @@ describe("RequestService", () => {
     },
   );
 
-  test("garage GET propagates HTTP errors", async () => {
+  test("garage GET includes a singular GM error in HTTP failures", async () => {
     httpClient.get = jest.fn().mockRejectedValue({
       isAxiosError: true,
       response: {
@@ -546,7 +545,7 @@ describe("RequestService", () => {
       },
     });
     await expect(requestService.getAccountVehicles()).rejects.toThrow(
-      "Request Failed with status 403 - Forbidden",
+      "Request Failed with status 403 - Forbidden: Not authorized",
     );
   });
 
@@ -868,6 +867,26 @@ describe("RequestService", () => {
       `getAccountVehicles response contains errors: ${JSON.stringify(errors)}`,
     );
   });
+
+  test.each([
+    [{}, ""],
+    [
+      { errors: [{ message: "Additional detail" }] },
+      '; [{"message":"Additional detail"}]',
+    ],
+  ])(
+    "getAccountVehicles reports a singular GM error with %p",
+    async (fields, extraDetails) => {
+      const error = { code: "GARAGE_ERROR", message: "Garage API error" };
+      httpClient.get = jest.fn().mockResolvedValue({
+        data: { vehicles: [], error, ...fields },
+      });
+
+      await expect(requestService.getAccountVehicles()).rejects.toThrow(
+        `getAccountVehicles response contains errors: ${JSON.stringify(error)}${extraDetails}`,
+      );
+    },
+  );
 
   test("getAccountVehicles with non-success status", async () => {
     // Mock sendRequest to return failure status

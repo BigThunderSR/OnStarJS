@@ -18,9 +18,8 @@ Fields absent in one capture may be conditional rather than permanently removed.
 ## Requests and compatibility
 
 All paths below are relative to `https://na-mobile-api.gm.com`, use authenticated
-GET requests with the `channel: MOBILE`, `app: myChevrolet`,
-`accept-language: en-US`, and `app-version: 8.23.0` headers, and do not poll
-command status or send a request body.
+GET requests with the captured `channel: MOBILE`, `app: myChevrolet`, and
+`app-version: 8.23.0` headers, and do not poll command status or send a request body.
 The live assets endpoint returned HTTP 400 as each missing routing header was
 identified. The app header matches the library's existing Chevrolet app identity.
 
@@ -50,10 +49,10 @@ legacy detail field locations described below. The GET responses themselves do
 not have those wrappers. GraphQL transport fields `errors`, `extensions`, and
 `dataPresent` are no longer returned or fabricated. API errors, failed requests,
 missing required sections/collections, and a missing plan owner account reject
-explicitly. A non-empty GM `errors` array is included in the thrown error
-message, including for HTTP failures. Real empty collections remain empty;
-missing collections are not silently converted to empty arrays. The old GraphQL
-partial-plan-error behavior no longer applies to these GET requests.
+explicitly. GM's `error` field and non-empty `errors` array are included in the
+thrown error message, including for HTTP failures. Real empty collections remain
+empty; missing collections are not silently converted to empty arrays. The old
+GraphQL partial-plan-error behavior no longer applies to these GET requests.
 
 ## Assets
 
