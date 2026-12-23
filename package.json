@@ -79,7 +79,7 @@
     "http-cookie-agent": "^9.0.0",
     "jsonwebtoken": "^9.0.3",
     "openid-client": "^5.7.1",
-    "patchright": "1.60.2",
+    "patchright": "1.66.1",
     "totp-generator": "^2.0.1",
     "tough-cookie": "^6.1.1",
     "xvfb": "^0.4.0"
