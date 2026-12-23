@@ -535,7 +535,7 @@ describe("RequestService", () => {
     },
   );
 
-  test("garage GET propagates HTTP errors", async () => {
+  test("garage GET includes a singular GM error in HTTP failures", async () => {
     httpClient.get = jest.fn().mockRejectedValue({
       isAxiosError: true,
       response: {
@@ -545,7 +545,28 @@ describe("RequestService", () => {
       },
     });
     await expect(requestService.getAccountVehicles()).rejects.toThrow(
-      "Request Failed with status 403 - Forbidden",
+      "Request Failed with status 403 - Forbidden: Not authorized",
+    );
+  });
+
+  test("garage GET includes GM error details in HTTP failures", async () => {
+    const errors = [
+      {
+        code: "MBFF-MISSING-PARAMETER-LOCALE-400",
+        message: "header is required",
+        field: "accept-language",
+      },
+    ];
+    httpClient.get = jest.fn().mockRejectedValue({
+      isAxiosError: true,
+      response: {
+        status: 400,
+        statusText: "Bad Request",
+        data: { errors },
+      },
+    });
+    await expect(requestService.getAccountVehicles()).rejects.toThrow(
+      `Request Failed with status 400 - Bad Request: ${JSON.stringify(errors)}`,
     );
   });
 
@@ -832,17 +853,40 @@ describe("RequestService", () => {
   });
 
   test("getAccountVehicles with errors in response", async () => {
+    const errors = [{ message: "Garage API error" }];
     httpClient.get = jest.fn().mockResolvedValue({
       data: {
-        errors: [{ message: "GraphQL error" }],
+        errors,
         data: { vehicles: [] },
       },
     });
 
     await expect(
       requestService.setClient(httpClient).getAccountVehicles(),
-    ).rejects.toThrow("getAccountVehicles response contains errors");
+    ).rejects.toThrow(
+      `getAccountVehicles response contains errors: ${JSON.stringify(errors)}`,
+    );
   });
+
+  test.each([
+    [{}, ""],
+    [
+      { errors: [{ message: "Additional detail" }] },
+      '; [{"message":"Additional detail"}]',
+    ],
+  ])(
+    "getAccountVehicles reports a singular GM error with %p",
+    async (fields, extraDetails) => {
+      const error = { code: "GARAGE_ERROR", message: "Garage API error" };
+      httpClient.get = jest.fn().mockResolvedValue({
+        data: { vehicles: [], error, ...fields },
+      });
+
+      await expect(requestService.getAccountVehicles()).rejects.toThrow(
+        `getAccountVehicles response contains errors: ${JSON.stringify(error)}${extraDetails}`,
+      );
+    },
+  );
 
   test("getAccountVehicles with non-success status", async () => {
     // Mock sendRequest to return failure status

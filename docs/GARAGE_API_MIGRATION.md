@@ -49,9 +49,10 @@ legacy detail field locations described below. The GET responses themselves do
 not have those wrappers. GraphQL transport fields `errors`, `extensions`, and
 `dataPresent` are no longer returned or fabricated. API errors, failed requests,
 missing required sections/collections, and a missing plan owner account reject
-explicitly. Real empty arrays remain empty; missing collections are not silently
-converted to empty arrays. The old GraphQL partial-plan-error behavior no longer
-applies to these GET requests.
+explicitly. GM's `error` field and non-empty `errors` array are included in the
+thrown error message, including for HTTP failures. Real empty collections remain
+empty; missing collections are not silently converted to empty arrays. The old
+GraphQL partial-plan-error behavior no longer applies to these GET requests.
 
 ## Assets
 
