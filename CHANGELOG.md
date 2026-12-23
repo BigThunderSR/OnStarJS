@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [2.17.1](https://github.com/BigThunderSR/OnStarJS/compare/v2.17.0...v2.17.1) (2026-12-23)
+
+### Bug Fixes
+
+* **deps:** bump http-cookie-agent from 7.0.4 to 9.0.0 ([dea43ab](https://github.com/BigThunderSR/OnStarJS/commit/dea43ab85097679b88aad9c3923c314139788c02))
+* **deps:** bump tough-cookie from 6.1.0 to 6.1.1 ([9e8ca35](https://github.com/BigThunderSR/OnStarJS/commit/9e8ca35be39f7b9d39a45d174552b676195441fe))
+* **deps:** update dependency axios to ^1.23.0 ([66d88b6](https://github.com/BigThunderSR/OnStarJS/commit/66d88b637a9d897c41465635c79eef7eabd14c41))
+* include GM error details in garage API errors ([#961](https://github.com/BigThunderSR/OnStarJS/issues/961)) ([9c0d300](https://github.com/BigThunderSR/OnStarJS/commit/9c0d300bd62948647ac584334895073ae7a6cdf4))
+
 ## [2.17.0](https://github.com/BigThunderSR/OnStarJS/compare/v2.16.8...v2.17.0) (2026-12-11)
 
 ### Features
