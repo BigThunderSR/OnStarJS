@@ -97,7 +97,7 @@
     "jest": "^30.5.2",
     "lint-staged": "^17.7.1",
     "prettier": "3.10.3",
-    "rimraf": "^6.1.5",
+    "rimraf": "^6.1.6",
     "rollup": "^4.70.2",
     "ts-jest": "^29.4.15",
     "ts-mockito": "^2.6.1",
