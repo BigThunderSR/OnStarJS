@@ -868,6 +868,80 @@ describe("RequestService", () => {
     );
   });
 
+  describe("getAccountVehicles with a HEMS service error", () => {
+    const hemsError = {
+      code: "MBFF-HEMS-SERVICE-ERROR-500",
+      message: "HEMS service failed",
+      subErrorMessage:
+        'Cannot deserialize value of type `long` from String "A1A 1A1" (through reference chain: HemsAsset["zipcode"])',
+    };
+    const vehicles = [{ vin: "TESTVIN", vehicleId: "123" }];
+
+    test("returns the vehicle list and warns without logging the postal code", async () => {
+      const warning = jest.spyOn(console, "warn").mockImplementation();
+      httpClient.get = jest.fn().mockResolvedValue({
+        status: 200,
+        data: { vehicles, errors: [hemsError] },
+      });
+
+      try {
+        await expect(requestService.getAccountVehicles()).resolves.toEqual({
+          data: { vehicles },
+        });
+        expect(warning).toHaveBeenCalledTimes(1);
+        expect(warning).toHaveBeenCalledWith(
+          "getAccountVehicles: returning vehicles despite MBFF-HEMS-SERVICE-ERROR-500",
+        );
+      } finally {
+        warning.mockRestore();
+      }
+    });
+
+    test.each([undefined, [], [{ vin: 123 }]])(
+      "preserves the HEMS error without a usable vehicle list (%p)",
+      async (unusableVehicles) => {
+        const errors = [hemsError];
+        httpClient.get = jest.fn().mockResolvedValue({
+          data: { vehicles: unusableVehicles, errors },
+        });
+        await expect(requestService.getAccountVehicles()).rejects.toThrow(
+          `getAccountVehicles response contains errors: ${JSON.stringify(errors)}`,
+        );
+      },
+    );
+
+    test.each([
+      { errors: [hemsError, { message: "Not authorized" }] },
+      { errors: [hemsError], error: "Not authorized" },
+    ])(
+      "preserves errors when the response is not a HEMS-only partial success (%#)",
+      async ({ errors, error }) => {
+        httpClient.get = jest.fn().mockResolvedValue({
+          data: { vehicles, errors, error },
+        });
+        const details = `${error ? `${error}; ` : ""}${JSON.stringify(errors)}`;
+        await expect(requestService.getAccountVehicles()).rejects.toThrow(
+          `getAccountVehicles response contains errors: ${details}`,
+        );
+      },
+    );
+
+    test("does not recover from an HTTP failure", async () => {
+      const errors = [hemsError];
+      httpClient.get = jest.fn().mockRejectedValue({
+        isAxiosError: true,
+        response: {
+          status: 500,
+          statusText: "Internal Server Error",
+          data: { vehicles, errors },
+        },
+      });
+      await expect(requestService.getAccountVehicles()).rejects.toThrow(
+        `Request Failed with status 500 - Internal Server Error: ${JSON.stringify(errors)}`,
+      );
+    });
+  });
+
   test.each([
     [{}, ""],
     [

@@ -47,14 +47,22 @@ when the caller selects another vehicle or a shared vehicle.
 The library preserves `data.vehicles` and `data.vehicleDetails`, including the
 legacy detail field locations described below. The GET responses themselves do
 not have those wrappers. GraphQL transport fields `errors`, `extensions`, and
-`dataPresent` are no longer returned or fabricated. API errors, failed requests,
-missing required sections/collections, and a missing plan owner account reject
-explicitly. GM's `error` field and non-empty `errors` array are included in the
-thrown error message, including for HTTP failures. Real empty collections remain
+`dataPresent` are no longer returned or fabricated. API errors (except as noted
+below for assets), failed requests, missing required sections/collections, and
+a missing plan owner account reject explicitly. GM's `error` field and non-empty
+`errors` array are included in the thrown error message, including for HTTP
+failures. Real empty collections remain
 empty; missing collections are not silently converted to empty arrays. The old
 GraphQL partial-plan-error behavior no longer applies to these GET requests.
 
 ## Assets
+
+GM's Home Energy Management System (HEMS) can fail to parse a Canadian postal
+code for a linked home charger. If the assets request succeeds and provides a
+valid, non-empty vehicle list, `getAccountVehicles()` returns that list when
+`MBFF-HEMS-SERVICE-ERROR-500` is the only reported error code and there is no
+top-level `error`. It logs a warning without the postal code. Other errors,
+HTTP failures, and HEMS errors without a usable vehicle list still reject.
 
 The following old selections are present under the new top-level `vehicles[]`
 and remain at `data.vehicles[]` in library results:

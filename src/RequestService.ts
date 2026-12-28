@@ -27,8 +27,19 @@ import axios from "axios";
 import { randomUUID } from "crypto";
 import { getGMAPIJWT } from "./auth/GMAuth";
 
+const HEMS_SERVICE_ERROR = "MBFF-HEMS-SERVICE-ERROR-500";
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isGarageVehicleList(value: unknown): value is GarageVehicle[] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (vehicle) => isRecord(vehicle) && typeof vehicle.vin === "string",
+    )
+  );
 }
 
 function getGarageErrorDetails(payload: unknown): string | undefined {
@@ -570,13 +581,7 @@ class RequestService {
       `${onStarAppConfig.serviceUrl}/API-10278/mbff/garage-assets/v1/assets`,
       "getAccountVehicles",
     );
-    if (
-      !Array.isArray(payload.vehicles) ||
-      !payload.vehicles.every(
-        (vehicle): vehicle is GarageVehicle =>
-          isRecord(vehicle) && typeof vehicle.vin === "string",
-      )
-    ) {
+    if (!isGarageVehicleList(payload.vehicles)) {
       throw new Error(
         "getAccountVehicles response is missing a valid vehicles array",
       );
@@ -773,7 +778,22 @@ class RequestService {
     }
     const details = getGarageErrorDetails(payload);
     if (details) {
-      throw new Error(`${method} response contains errors: ${details}`);
+      const { error, errors, vehicles } = payload;
+      if (
+        method !== "getAccountVehicles" ||
+        error ||
+        !Array.isArray(errors) ||
+        !errors.every(
+          (entry) => isRecord(entry) && entry.code === HEMS_SERVICE_ERROR,
+        ) ||
+        !isGarageVehicleList(vehicles) ||
+        vehicles.length === 0
+      ) {
+        throw new Error(`${method} response contains errors: ${details}`);
+      }
+      console.warn(
+        `${method}: returning vehicles despite ${HEMS_SERVICE_ERROR}`,
+      );
     }
     return payload;
   }
