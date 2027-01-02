@@ -139,8 +139,9 @@ class RequestService {
     const requestBody: any = {};
 
     if (options && typeof options.cabinTemperature === "number") {
-      // EV/Remote start can accept an optional cabin temperature (Celsius)
-      const temp = Math.round(options.cabinTemperature);
+      // EV/Remote start can accept an optional cabin temperature (Celsius),
+      // in steps of 0.5
+      const temp = Math.round(options.cabinTemperature * 2) / 2;
       requestBody.cabinTemperature = temp;
     }
 

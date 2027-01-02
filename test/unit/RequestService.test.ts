@@ -834,6 +834,21 @@ describe("RequestService", () => {
     expect(result.status).toEqual(CommandResponseStatus.success);
   });
 
+  test.each([
+    [22, 22],
+    [23.5, 23.5],
+    [22.2, 22],
+    [22.3, 22.5],
+    [22.8, 23],
+  ])(
+    "start rounds cabinTemperature %s to the nearest half degree: %s",
+    async (requested, sent) => {
+      await requestService.start({ cabinTemperature: requested });
+      const [, body] = (httpClient.post as jest.Mock).mock.calls[0];
+      expect(JSON.parse(body)).toEqual({ cabinTemperature: sent });
+    },
+  );
+
   test("flashLights", async () => {
     const result = await requestService.flashLights();
     expect(result.status).toEqual(CommandResponseStatus.success);
@@ -2305,11 +2320,11 @@ describe("RequestService", () => {
 
         // Check v3 call included temperature (body is JSON stringified)
         const v3Call = (httpClient.post as jest.Mock).mock.calls[0];
-        expect(JSON.parse(v3Call[1])).toEqual({ cabinTemperature: 23 }); // Rounded
+        expect(JSON.parse(v3Call[1])).toEqual({ cabinTemperature: 22.5 });
 
         // Check v1 call included temperature (body is JSON stringified)
         const v1Call = (httpClient.post as jest.Mock).mock.calls[1];
-        expect(JSON.parse(v1Call[1])).toEqual({ cabinTemperature: 23 });
+        expect(JSON.parse(v1Call[1])).toEqual({ cabinTemperature: 22.5 });
       });
     });
 
