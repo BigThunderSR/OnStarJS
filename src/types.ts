@@ -147,7 +147,7 @@ export interface TrunkRequestOptions {
 
 // Engine start options
 export interface StartRequestOptions {
-  // Target cabin temperature in Celsius; optional
+  // Target cabin temperature in Celsius, rounded to the nearest 0.5; optional
   cabinTemperature?: number;
 }
 
